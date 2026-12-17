@@ -1,0 +1,14 @@
+{
+  "name": "pianke",
+  "private": true,
+  "version": "1.0.0",
+  "description": "发泄片刻 — 减压小站",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:plain": "node scripts/build.mjs --plain"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "javascript-obfuscator": "^4.1.1"
+  }
+}

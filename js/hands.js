@@ -226,6 +226,12 @@ function isVentNarrow() {
   return ventNarrowMq.matches;
 }
 
+/** H5 / 触控端：粒子与 canvas 绘制走轻量档，减轻卡顿 */
+const liteAnimMq = window.matchMedia("(max-width: 899px), (pointer: coarse)");
+function isLiteAnim() {
+  return liteAnimMq.matches;
+}
+
 function revealPlayStage({ scroll = true } = {}) {
   if (!scroll || !ventReady || !ventStage) return;
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -3658,6 +3664,12 @@ function renderScratchPrize(text, style) {
   scratchPrize.style.setProperty("--prize-tilt", `${(Math.random() * 10 - 5).toFixed(1)}deg`);
   scratchPrize.style.setProperty("--prize-track", `${(0.02 + Math.random() * 0.12).toFixed(3)}em`);
 
+  if (form.form === "stack") {
+    scratchPrize.style.setProperty("--stack-n", String([...text].length || 1));
+  } else {
+    scratchPrize.style.removeProperty("--stack-n");
+  }
+
   if (form.perChar) {
     const chars = [...text];
     scratchPrize.innerHTML = chars
@@ -4799,7 +4811,11 @@ const beansCanvas = document.getElementById("beansCanvas");
 const beansCtx = beansCanvas.getContext("2d");
 const beans = [];
 const BEAN_BIN = 8;
-const BEAN_CAP = 420;
+const BEAN_CAP_DESKTOP = 420;
+const BEAN_CAP_LITE = 180;
+function beanCap() {
+  return isLiteAnim() ? BEAN_CAP_LITE : BEAN_CAP_DESKTOP;
+}
 const CANDY_COLORS = ["#e06a8a", "#5aa8a2", "#e0a04a", "#7aa0d0", "#c46ad4"];
 const BEAN_TYPES = [
   { id: "mung", w: 24, fill: "#6f8f3a", hi: "#d5e7a2", rx: 1.15, ry: 0.72 },
@@ -5024,15 +5040,16 @@ function tickBeans() {
     }
   }
 
-  if (beans.length > BEAN_CAP) {
-    let over = beans.length - BEAN_CAP;
+  const beanLimit = beanCap();
+  if (beans.length > beanLimit) {
+    let over = beans.length - beanLimit;
     for (let i = 0; i < beans.length && over > 0; i++) {
       if (!beans[i].settled) continue;
       beans.splice(i, 1);
       i--;
       over--;
     }
-    if (beans.length > BEAN_CAP + 40) beans.splice(0, beans.length - BEAN_CAP);
+    if (beans.length > beanLimit + 40) beans.splice(0, beans.length - beanLimit);
   }
 
   for (const b of beans) {
@@ -5100,7 +5117,11 @@ const fwCtx = fwCanvas.getContext("2d");
 const fwSparks = [];
 const fwRockets = [];
 const fwFlash = [];
-const FW_CAP = 520;
+const FW_CAP_DESKTOP = 520;
+const FW_CAP_LITE = 220;
+function fwCap() {
+  return isLiteAnim() ? FW_CAP_LITE : FW_CAP_DESKTOP;
+}
 const FW_PALETTES = [
   ["#e23d3d", "#ffd36a", "#fff1c9", "#b11226"],
   ["#f0c66a", "#fff6d4", "#e07a4a", "#c9a66b"],
@@ -5136,9 +5157,12 @@ function fwPickShape(forceGrand) {
 function fwBurst(x, y, palette, power, shape) {
   const kind = shape || fwPickShape();
   const isGrand = kind === "grand";
-  const room = FW_CAP - fwSparks.length;
+  const lite = isLiteAnim();
+  const room = fwCap() - fwSparks.length;
   let count = Math.min(
-    isGrand ? 70 + ((Math.random() * 40) | 0) : 28 + ((Math.random() * 22) | 0),
+    isGrand
+      ? (lite ? 36 : 70) + ((Math.random() * (lite ? 18 : 40)) | 0)
+      : (lite ? 14 : 28) + ((Math.random() * (lite ? 10 : 22)) | 0),
     Math.max(0, room)
   );
   if (kind === "willow") count = Math.min(count, Math.floor(count * 0.85));
@@ -5366,7 +5390,7 @@ function tickFireworks() {
     r.vy -= 0.06;
     r.x += (r.tx - r.x) * 0.045;
     r.y += r.vy;
-    if (fwSparks.length < FW_CAP) {
+    if (fwSparks.length < fwCap()) {
       fwSparks.push({
         x: r.x,
         y: r.y + 4,
@@ -5431,7 +5455,8 @@ function tickFireworks() {
   }
 
   fwCtx.globalAlpha = 1;
-  if (fwSparks.length > FW_CAP) fwSparks.splice(0, fwSparks.length - FW_CAP);
+  const sparkCap = fwCap();
+  if (fwSparks.length > sparkCap) fwSparks.splice(0, fwSparks.length - sparkCap);
   fwRaf = requestAnimationFrame(tickFireworks);
 }
 
@@ -6579,6 +6604,24 @@ const DICE_PIP = {
   6: [1, 3, 4, 6, 7, 9],
 };
 
+/**
+ * Safari / iOS / 纯 WebKit：CSS preserve-3d 色子常穿帮。
+ * 改用「单面」SVG 色子：一次只显示一个点数，避免三面叠点。
+ */
+function isDiceFlatEngine() {
+  const ua = navigator.userAgent || "";
+  const vendor = navigator.vendor || "";
+  if (/iP(hone|ad|od)/.test(ua)) return true;
+  if (typeof window.safari !== "undefined") return true;
+  if (/Safari/i.test(ua) && !/Chrome|Chromium|CriOS|Edg|Firefox|OPR|Android/i.test(ua)) return true;
+  if (/Apple/i.test(vendor) && /AppleWebKit/i.test(ua) && !/Chrome|Chromium|CriOS|Edg|Firefox/i.test(ua)) {
+    return true;
+  }
+  return false;
+}
+const DICE_USE_FLAT = isDiceFlatEngine();
+
+
 const DICE_LINES = {
   1: ["一也挺好", "最小的也有它的位置", "重新开始的信号", "低调登场"],
   2: ["成双成对", "再等等看", "第二步刚刚好", "轻一点也行"],
@@ -6684,8 +6727,72 @@ function facePipsHtml(n) {
   return html;
 }
 
-function makeDieEl(skin) {
+/**
+ * Safari 专用：只画「一个正面」的色子。
+ * 等轴测三面在 WebKit 上容易被看成「一个面上叠了好多点」。
+ */
+const DICE_FLAT_SKIN = {
+  ivory: { face: "#e8dcc8", pip: "#1a1420", edge: "rgba(40,28,18,0.28)", gloss: "rgba(255,255,255,0.35)" },
+  amber: { face: "#c9a66b", pip: "#1a1420", edge: "rgba(70,42,12,0.4)", gloss: "rgba(255,245,210,0.35)" },
+  teal: { face: "#6f9e9a", pip: "#0c1414", edge: "rgba(18,48,46,0.4)", gloss: "rgba(230,255,250,0.28)" },
+  rose: { face: "#d4847a", pip: "#1a1010", edge: "rgba(70,28,24,0.4)", gloss: "rgba(255,236,230,0.3)" },
+  ink: { face: "#2a3444", pip: "#e8f0fa", edge: "rgba(255,255,255,0.14)", gloss: "rgba(255,255,255,0.12)" },
+};
+
+function stopFlatDieRaf(die) {
+  if (die?._diceRaf) {
+    cancelAnimationFrame(die._diceRaf);
+    die._diceRaf = 0;
+  }
+}
+
+function flatPipSvg(n, fill) {
+  const on = new Set(DICE_PIP[n] || []);
+  let html = "";
+  for (let i = 1; i <= 9; i++) {
+    if (!on.has(i)) continue;
+    const col = (i - 1) % 3;
+    const row = Math.floor((i - 1) / 3);
+    const cx = 22 + col * 28;
+    const cy = 22 + row * 28;
+    html += `<circle cx="${cx}" cy="${cy}" r="7.2" fill="${fill}"/>`;
+  }
+  return html;
+}
+
+function setFlatDieValue(die, value) {
+  const v = value > 6 ? ((value - 1) % 6) + 1 : value;
+  const skin = (die.className.match(/skin-(\w+)/) || [])[1] || "ivory";
+  const colors = DICE_FLAT_SKIN[skin] || DICE_FLAT_SKIN.ivory;
+  const g = die.querySelector(".pips-main");
+  if (g) g.innerHTML = flatPipSvg(v, colors.pip);
+  die.dataset.face = String(v);
+}
+
+function makeFlatDieSvg(skin) {
+  const c = DICE_FLAT_SKIN[skin] || DICE_FLAT_SKIN.ivory;
+  return `<svg class="die-svg" viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true">
+    <defs>
+      <linearGradient id="dieFaceGrad-${skin}" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${c.gloss}"/>
+        <stop offset="42%" stop-color="rgba(255,255,255,0)"/>
+        <stop offset="100%" stop-color="rgba(0,0,0,0.12)"/>
+      </linearGradient>
+    </defs>
+    <rect x="4" y="4" width="92" height="92" rx="16" ry="16" fill="${c.face}" stroke="${c.edge}" stroke-width="2"/>
+    <rect x="4" y="4" width="92" height="92" rx="16" ry="16" fill="url(#dieFaceGrad-${skin})"/>
+    <g class="pips-main"></g>
+  </svg>`;
+}
+
+function makeDieEl(skin, face = 1) {
   const die = document.createElement("div");
+  if (DICE_USE_FLAT) {
+    die.className = `die die--flat skin-${skin}`;
+    die.innerHTML = makeFlatDieSvg(skin);
+    setFlatDieValue(die, face);
+    return die;
+  }
   die.className = `die skin-${skin}`;
   die.innerHTML = [1, 2, 3, 4, 5, 6]
     .map((n) => `<div class="die-face face-${n}">${facePipsHtml(n)}</div>`)
@@ -6695,15 +6802,17 @@ function makeDieEl(skin) {
 
 function makeDieSlot(skin, face) {
   const slot = document.createElement("div");
-  slot.className = "die-slot";
+  slot.className = DICE_USE_FLAT ? "die-slot is-flat" : "die-slot";
   const shadow = document.createElement("div");
   shadow.className = "die-shadow";
-  const toss = document.createElement("div");
-  toss.className = "die-toss";
-  const die = makeDieEl(skin);
-  die.style.transform = DICE_FACE_ROT[face] || DICE_FACE_ROT[1];
-  toss.appendChild(die);
-  slot.append(shadow, toss);
+  const pivot = document.createElement("div");
+  pivot.className = "die-pivot";
+  const die = makeDieEl(skin, face > 6 ? ((face - 1) % 6) + 1 : face);
+  if (!DICE_USE_FLAT) {
+    die.style.transform = DICE_FACE_ROT[face] || DICE_FACE_ROT[1];
+  }
+  pivot.appendChild(die);
+  slot.append(shadow, pivot);
   return slot;
 }
 
@@ -6734,7 +6843,14 @@ function buildDiceTray() {
 }
 
 function enterDiceTool() {
-  if (!diceBuilt) buildDiceTray();
+  // WebKit 必须走 SVG flat：托盘若仍是 CSS 3D 或旧 canvas，进工具时重建
+  const wrongKind =
+    (DICE_USE_FLAT &&
+      (diceTray?.querySelector(".die-face") ||
+        diceTray?.querySelector(".die-canvas") ||
+        (diceTray?.querySelector(".die--flat") && !diceTray?.querySelector(".die-svg")))) ||
+    (!DICE_USE_FLAT && diceTray?.querySelector(".die--flat"));
+  if (!diceBuilt || wrongKind) buildDiceTray();
   updateDiceStat();
   renderDiceHistory();
   if (diceHintEl) {
@@ -6863,36 +6979,51 @@ function spawnDiceSparks(jackpot) {
   diceLater(() => diceFx.replaceChildren(), 1000);
 }
 
+/** 托盘相机角；抛掷动画必须带上，否则落地后会丢 3D 朝向 */
+const DICE_PIVOT_CAM = "rotateX(-30deg) rotateY(40deg)";
+
 function animateDie(slot, value, power, delay) {
   if (!slot) return 200;
   const die = slot.querySelector(".die");
-  const toss = slot.querySelector(".die-toss");
+  const pivot = slot.querySelector(".die-pivot");
   const shadow = slot.querySelector(".die-shadow");
-  if (!die || !toss) return 200;
+  if (!die || !pivot) return 200;
 
+  const flat = DICE_USE_FLAT || die.classList.contains("die--flat");
   const durationMs = reduceDiceMotion ? 180 : Math.round(900 + power * 700);
-  const lift = 42 + power * 56;
+  const lift = flat ? 58 + power * 70 : 42 + power * 56;
   const landX = diceRand(-22, 22);
   const spins = 3 + Math.floor(power * 4) + Math.floor(Math.random() * 2);
   const tumbleA = `rotateX(${360 * spins + diceRand(40, 140)}deg) rotateY(${360 * (spins - 1) + diceRand(20, 160)}deg) rotateZ(${diceRand(-100, 100)}deg)`;
   const tumbleB = `rotateX(${360 * spins + diceRand(160, 280)}deg) rotateY(${180 * spins + diceRand(40, 200)}deg) rotateZ(${diceRand(-70, 70)}deg)`;
   const endRot = DICE_FACE_ROT[value];
   const startRot = die.style.transform || DICE_FACE_ROT[1];
-  const startToss = toss.style.transform || "translate3d(0, 0, 0)";
+  const cam = flat ? "" : `${DICE_PIVOT_CAM} `;
+  const pivotRest = `${cam}translate3d(0, 0, 0)`.trim();
 
+  stopFlatDieRaf(die);
   stopDieAnims(die);
-  stopDieAnims(toss);
+  stopDieAnims(pivot);
   stopDieAnims(shadow);
-  slot.classList.remove("is-rattling");
+  slot.classList.remove("is-rattling", "is-rolling");
+  // 开摇前清掉上一次的 inline / fill 残留
+  if (flat) {
+    die.style.transform = "";
+    pivot.style.transform = "";
+  } else {
+    pivot.style.transform = pivotRest;
+  }
+  if (shadow) {
+    shadow.style.transform = "translateX(-50%)";
+    shadow.style.opacity = "0.55";
+  }
 
   diceLater(() => {
-    slot.classList.add("is-rolling");
-
-    const shadowRest = "translateX(-38%) scale(1)";
+    const shadowRest = "translateX(-50%) scale(1)";
 
     if (reduceDiceMotion) {
-      die.style.transform = endRot;
-      toss.style.transform = "translate3d(0,0,0)";
+      settleDieFace(die, value);
+      pivot.style.transform = flat ? "" : pivotRest;
       if (shadow) {
         shadow.style.transform = shadowRest;
         shadow.style.opacity = "0.55";
@@ -6901,33 +7032,94 @@ function animateDie(slot, value, power, delay) {
       return;
     }
 
-    toss.animate(
+    // Safari：单面色子 —— 抛跳 + 自旋换点（只有一面，不会叠点）
+    if (flat) {
+      slot.classList.add("is-rolling");
+      const scramble = [1, 2, 3, 4, 5, 6].sort(() => Math.random() - 0.5);
+      const t0 = performance.now();
+      let lastStep = -1;
+      const spinTurns = 1.25 + power * 1.5;
+
+      const bounceY = (p) => {
+        if (p < 0.2) return -lift * (p / 0.2);
+        if (p < 0.4) return -lift * (1 - (p - 0.2) / 0.2);
+        if (p < 0.55) return -lift * 0.38 * ((p - 0.4) / 0.15);
+        if (p < 0.7) return -lift * 0.38 * (1 - (p - 0.55) / 0.15);
+        if (p < 0.84) return -lift * 0.14 * ((p - 0.7) / 0.14);
+        if (p < 1) return -lift * 0.14 * (1 - (p - 0.84) / 0.16);
+        return 0;
+      };
+      const landAt = (p) => landX * Math.min(1, p * 1.05);
+      const shadowScale = (p) => {
+        const y = Math.abs(bounceY(p));
+        return Math.max(0.42, 1 - y / (lift * 1.8));
+      };
+
+      const tick = (now) => {
+        if (!die.isConnected) return;
+        const p = Math.min(1, (now - t0) / durationMs);
+        const x = landAt(p);
+        const y = bounceY(p);
+        const rot = spinTurns * 360 * (1 - Math.pow(1 - p, 1.35));
+        pivot.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        die.style.transform = `rotate(${rot}deg) scale(${1 + Math.sin(p * Math.PI) * 0.08})`;
+        if (shadow) {
+          const sc = shadowScale(p);
+          shadow.style.transform = `translateX(-50%) scale(${sc})`;
+          shadow.style.opacity = String(0.18 + sc * 0.35);
+        }
+        const step = Math.floor(p * 10);
+        if (step !== lastStep && step < 10) {
+          lastStep = step;
+          setFlatDieValue(die, scramble[step % 6]);
+        }
+        if (p < 1) {
+          die._diceRaf = requestAnimationFrame(tick);
+        } else {
+          die._diceRaf = 0;
+          settleDieFace(die, value);
+          pivot.style.transform = "";
+          die.style.transform = "";
+          if (shadow) {
+            shadow.style.transform = "translateX(-50%)";
+            shadow.style.opacity = "0.55";
+          }
+          slot.classList.remove("is-rolling");
+        }
+      };
+      die._diceRaf = requestAnimationFrame(tick);
+      return;
+    }
+
+    slot.classList.add("is-rolling");
+
+    const pivotAnim = pivot.animate(
       [
-        { transform: startToss, offset: 0 },
-        { transform: `translate3d(${landX * 0.25}px, ${-lift}px, 0)`, offset: 0.2 },
-        { transform: `translate3d(${landX * 0.55}px, 0px, 0)`, offset: 0.4 },
-        { transform: `translate3d(${landX * 0.78}px, ${-lift * 0.38}px, 0)`, offset: 0.55 },
-        { transform: `translate3d(${landX * 0.9}px, 0px, 0)`, offset: 0.7 },
-        { transform: `translate3d(${landX}px, ${-lift * 0.14}px, 0)`, offset: 0.84 },
-        { transform: `translate3d(${landX}px, 0px, 0)`, offset: 1 },
+        { transform: pivotRest, offset: 0 },
+        { transform: `${cam}translate3d(${landX * 0.25}px, ${-lift}px, 0)`.trim(), offset: 0.2 },
+        { transform: `${cam}translate3d(${landX * 0.55}px, 0px, 0)`.trim(), offset: 0.4 },
+        { transform: `${cam}translate3d(${landX * 0.78}px, ${-lift * 0.38}px, 0)`.trim(), offset: 0.55 },
+        { transform: `${cam}translate3d(${landX * 0.9}px, 0px, 0)`.trim(), offset: 0.7 },
+        { transform: `${cam}translate3d(${landX}px, ${-lift * 0.14}px, 0)`.trim(), offset: 0.84 },
+        { transform: `${cam}translate3d(${landX}px, 0px, 0)`.trim(), offset: 1 },
       ],
       { duration: durationMs, easing: "linear", fill: "forwards" }
     );
 
-    shadow?.animate(
+    const shadowAnim = shadow?.animate(
       [
         { transform: shadowRest, opacity: 0.5, offset: 0 },
-        { transform: "translateX(-38%) scale(0.48)", opacity: 0.18, offset: 0.2 },
-        { transform: "translateX(-38%) scale(1.12)", opacity: 0.55, offset: 0.4 },
-        { transform: "translateX(-38%) scale(0.7)", opacity: 0.26, offset: 0.55 },
-        { transform: "translateX(-38%) scale(1.04)", opacity: 0.5, offset: 0.7 },
-        { transform: "translateX(-38%) scale(0.88)", opacity: 0.34, offset: 0.84 },
+        { transform: "translateX(-50%) scale(0.48)", opacity: 0.18, offset: 0.2 },
+        { transform: "translateX(-50%) scale(1.12)", opacity: 0.55, offset: 0.4 },
+        { transform: "translateX(-50%) scale(0.7)", opacity: 0.26, offset: 0.55 },
+        { transform: "translateX(-50%) scale(1.04)", opacity: 0.5, offset: 0.7 },
+        { transform: "translateX(-50%) scale(0.88)", opacity: 0.34, offset: 0.84 },
         { transform: shadowRest, opacity: 0.5, offset: 1 },
       ],
       { duration: durationMs, easing: "linear", fill: "forwards" }
     );
 
-    die.animate(
+    const dieAnim = die.animate(
       [
         { transform: startRot, offset: 0 },
         { transform: tumbleA, offset: 0.32 },
@@ -6942,10 +7134,22 @@ function animateDie(slot, value, power, delay) {
     );
 
     diceLater(() => {
-      die.style.transform = endRot;
-      toss.style.transform = `translate3d(${landX}px, 0px, 0)`;
+      // 把 WAAPI 结果写进 style 再取消，避免 fill 残留把下一摇搞变形
+      try {
+        pivotAnim?.commitStyles?.();
+        pivotAnim?.cancel?.();
+        shadowAnim?.commitStyles?.();
+        shadowAnim?.cancel?.();
+        dieAnim?.commitStyles?.();
+        dieAnim?.cancel?.();
+      } catch (_) {
+        /* older WebKit */
+      }
+      settleDieFace(die, value);
+      // 落地后仍归位到相机中心，多摇不会漂走
+      pivot.style.transform = pivotRest;
       if (shadow) {
-        shadow.style.transform = shadowRest;
+        shadow.style.transform = "translateX(-50%)";
         shadow.style.opacity = "0.55";
       }
       slot.classList.remove("is-rolling");
@@ -7002,11 +7206,40 @@ function playDiceSfx(power, durationMs) {
   diceLater(() => sfx(playClick), durationMs * 0.95);
 }
 
+function settleDieFace(die, value) {
+  if (!die || value == null) return;
+  const flat = die.classList.contains("die--flat");
+  stopFlatDieRaf(die);
+  stopDieAnims(die);
+  if (flat) {
+    die.style.transform = "";
+    setFlatDieValue(die, value);
+  } else {
+    die.style.transform = DICE_FACE_ROT[value] || DICE_FACE_ROT[1];
+  }
+}
+
 function finishDiceRoll(values, power) {
   const outcome = interpretRoll(values, power);
-  const dies = [...(diceTray?.querySelectorAll(".die") || [])];
-  dies.forEach((die, i) => {
-    if (outcome.values[i] != null) die.style.transform = DICE_FACE_ROT[outcome.values[i]];
+  const slots = diceSlots();
+  slots.forEach((slot, i) => {
+    const die = slot.querySelector(".die");
+    const pivot = slot.querySelector(".die-pivot");
+    const shadow = slot.querySelector(".die-shadow");
+    const flat = die?.classList.contains("die--flat");
+    stopDieAnims(die);
+    stopDieAnims(pivot);
+    stopDieAnims(shadow);
+    settleDieFace(die, outcome.values[i]);
+    // 每次摇完归位，避免 translate 越漂越远 / 动画 fill 残留
+    if (pivot) {
+      pivot.style.transform = flat ? "" : `${DICE_PIVOT_CAM} translate3d(0, 0, 0)`;
+    }
+    if (shadow) {
+      shadow.style.transform = "translateX(-50%)";
+      shadow.style.opacity = "0.55";
+    }
+    slot.classList.remove("is-rolling");
   });
   showDiceResult(outcome);
   spawnDiceSparks(outcome.jackpot);
@@ -7022,8 +7255,20 @@ function finishDiceRoll(values, power) {
   updateDiceStat(outcome.jackpot ? "彩蛋！" : outcome.tag);
 
   if (diceTotal % 5 === 0) {
-    dies.forEach((die, i) => {
-      die.className = `die skin-${DICE_SKINS[(diceTotal + i) % DICE_SKINS.length]}`;
+    slots.forEach((slot, i) => {
+      const die = slot.querySelector(".die");
+      if (!die) return;
+      const skin = DICE_SKINS[(diceTotal + i) % DICE_SKINS.length];
+      const face = Number(die.dataset.face) || outcome.values[i] || 1;
+      if (die.classList.contains("die--flat")) {
+        die.className = `die die--flat skin-${skin}`;
+        die.innerHTML = makeFlatDieSvg(skin);
+        setFlatDieValue(die, face);
+        die.style.transform = "";
+      } else {
+        die.className = `die skin-${skin}`;
+        die.style.transform = DICE_FACE_ROT[face] || DICE_FACE_ROT[1];
+      }
     });
   }
 
@@ -8224,12 +8469,17 @@ window.addEventListener("resize", () => {
 
 /* —— 吹蒲公英 —— */
 const DANDE_KEY = "pianke-dande-total";
-const DANDE_MAX = 32;
-const DANDE_DEFAULT = 20;
-const DANDE_ADD_MANY = 8;
+const DANDE_MAX_DESKTOP = 32;
+const DANDE_MAX_LITE = 12;
+const DANDE_DEFAULT_DESKTOP = 20;
+const DANDE_DEFAULT_LITE = 8;
+const DANDE_ADD_MANY_DESKTOP = 8;
+const DANDE_ADD_MANY_LITE = 4;
+const DANDE_FLY_CAP_DESKTOP = 220;
+const DANDE_FLY_CAP_LITE = 70;
 let dandeTotal = Number(localStorage.getItem(DANDE_KEY) || 0) || 0;
 const dandeCanvas = document.getElementById("dandeCanvas");
-const dandeCtx = dandeCanvas?.getContext("2d");
+const dandeCtx = dandeCanvas?.getContext("2d", { alpha: false });
 const dandeStat = document.getElementById("dandeStat");
 const dandeHint = document.getElementById("dandeHint");
 let dandeFlowers = [];
@@ -8248,6 +8498,20 @@ let dandeBloomCount = 0;
 let dandeBlowPower = 0;
 let dandeGatherCool = 0;
 let dandeSfxAt = 0;
+let dandeSkyCache = null;
+
+function dandeMax() {
+  return isLiteAnim() ? DANDE_MAX_LITE : DANDE_MAX_DESKTOP;
+}
+function dandeDefault() {
+  return isLiteAnim() ? DANDE_DEFAULT_LITE : DANDE_DEFAULT_DESKTOP;
+}
+function dandeAddMany() {
+  return isLiteAnim() ? DANDE_ADD_MANY_LITE : DANDE_ADD_MANY_DESKTOP;
+}
+function dandeFlyCap() {
+  return isLiteAnim() ? DANDE_FLY_CAP_LITE : DANDE_FLY_CAP_DESKTOP;
+}
 
 function updateDandeStat() {
   if (!dandeStat) return;
@@ -8264,6 +8528,7 @@ function resizeDande() {
   if (dandeCanvas.width !== w || dandeCanvas.height !== h) {
     dandeCanvas.width = w;
     dandeCanvas.height = h;
+    dandeSkyCache = null;
   }
   dandePtrX = w * 0.5;
   dandePtrY = h * 0.4;
@@ -8275,9 +8540,11 @@ function resizeDande() {
 }
 
 function makeDandeSeeds(scale) {
-  const dense = Math.random() < 0.45;
-  const base = dense ? 72 : 54;
-  const n = Math.round((base + Math.random() * 30) * (0.72 + scale * 0.48));
+  const lite = isLiteAnim();
+  const dense = Math.random() < (lite ? 0.3 : 0.45);
+  const base = lite ? (dense ? 28 : 20) : dense ? 72 : 54;
+  const spread = lite ? 10 : 30;
+  const n = Math.round((base + Math.random() * spread) * (0.72 + scale * 0.48));
   const seeds = [];
   for (let i = 0; i < n; i++) {
     const ang = (Math.PI * 2 * i) / n + Math.random() * 0.28;
@@ -8289,7 +8556,7 @@ function makeDandeSeeds(scale) {
       wob: Math.random() * Math.PI * 2,
       cling: Math.random() < 0.24 ? 0.55 + Math.random() * 0.45 : 0,
       size: (1.4 + Math.random() * 1.35) * (0.75 + scale * 0.35),
-      spokes: 4 + ((Math.random() * 4) | 0),
+      spokes: lite ? 3 : 4 + ((Math.random() * 4) | 0),
       hue: Math.random() < 0.12 ? 0.08 : 0,
     });
   }
@@ -8359,7 +8626,7 @@ function refillDandeFlower(f) {
 }
 
 function addDandeFlower(opts = {}) {
-  if (!dandeCanvas || dandeFlowers.length >= DANDE_MAX) return null;
+  if (!dandeCanvas || dandeFlowers.length >= dandeMax()) return null;
   const depth =
     opts.depth != null ? opts.depth : pickDandeDepth(opts.bias || "field");
   // Far heads smaller; near stay modest vs long stems
@@ -8383,17 +8650,19 @@ function addDandeFlower(opts = {}) {
     dense,
   };
   dandeFlowers.push(f);
+  // Keep far→near order so draw can skip per-frame sort
+  dandeFlowers.sort((a, b) => a.depth - b.depth);
   return f;
 }
 
-function spawnDandeField(count = DANDE_DEFAULT) {
+function spawnDandeField(count) {
   dandeFlowers = [];
   dandeFlying = [];
   dandeGusts = [];
   dandePuffs = [];
   dandeTarget = null;
   dandeBlowPower = 0;
-  const n = Math.min(DANDE_MAX, Math.max(1, count | 0));
+  const n = Math.min(dandeMax(), Math.max(1, (count ?? dandeDefault()) | 0));
   // Dense far + near clumps; thinner mid so depth still reads
   const farN = Math.round(n * 0.38);
   const midN = Math.max(1, Math.round(n * 0.2));
@@ -8414,11 +8683,12 @@ function spawnDandeField(count = DANDE_DEFAULT) {
   }
 }
 
-function addManyDande(count = DANDE_ADD_MANY) {
+function addManyDande(count) {
   if (!dandeCanvas) return;
   resizeDande();
+  const wantN = count ?? dandeAddMany();
   let added = 0;
-  const want = Math.min(count, DANDE_MAX - dandeFlowers.length);
+  const want = Math.min(wantN, dandeMax() - dandeFlowers.length);
   for (let i = 0; i < want; i++) {
     // Prefer near tall + far stubs so the field stays full at both depths
     const bias = i % 3 === 1 ? "far" : i % 3 === 2 ? "mid" : "near";
@@ -8486,6 +8756,11 @@ function spawnDandeGust(flower, power) {
 }
 
 function releaseDandeSeed(flower, s, power) {
+  const lite = isLiteAnim();
+  const cap = dandeFlyCap();
+  if (dandeFlying.length >= cap) {
+    dandeFlying.splice(0, dandeFlying.length - cap + 1);
+  }
   const { hx, hy } = dandeHeadPos(flower);
   const speed = (1.1 + Math.random() * 2.4) * power;
   const drift = 0.7 + Math.random() * 0.8;
@@ -8500,10 +8775,10 @@ function releaseDandeSeed(flower, s, power) {
     spin: (Math.random() - 0.5) * 0.28,
     len: s.len,
     size: s.size,
-    spokes: s.spokes,
+    spokes: lite ? Math.min(3, s.spokes) : s.spokes,
     swirl: (Math.random() - 0.5) * 0.1,
     phase: Math.random() * Math.PI * 2,
-    trail: Math.random() > 0.5,
+    trail: !lite && Math.random() > 0.5,
     hue: s.hue || 0,
     bob: 0.4 + Math.random() * 0.8,
     depth: flower.depth,
@@ -8549,7 +8824,8 @@ function gatherDandeSeeds() {
 function blowDandeFlower(flower, power = 1, charge = 0) {
   if (!flower || !flower.seeds.length || flower.bloom < 0.55) return 0;
   const boosted = power * (1 + charge * 0.35);
-  const take = Math.min(flower.seeds.length, Math.max(1, Math.round(2 + boosted * 6)));
+  const takeMul = isLiteAnim() ? 3.5 : 6;
+  const take = Math.min(flower.seeds.length, Math.max(1, Math.round(2 + boosted * takeMul)));
   let released = 0;
   for (let i = flower.seeds.length - 1; i >= 0 && released < take; i--) {
     const s = flower.seeds[i];
@@ -8595,9 +8871,10 @@ function blowAllDande() {
   dandePtrX = dandeCanvas.width * 0.5;
   dandePtrY = dandeCanvas.height * 0.35;
   let total = 0;
+  const sweeps = isLiteAnim() ? 2 : 4;
   for (const f of dandeFlowers) {
     // strong sweep — multiple bursts so clingy seeds loosen
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < sweeps; k++) {
       total += blowDandeFlower(f, 1.35 + k * 0.25, 1.4);
     }
   }
@@ -8613,6 +8890,7 @@ function blowAllDande() {
 
 function drawDandeFlower(f) {
   const { height: h } = dandeCanvas;
+  const lite = isLiteAnim();
   if (f.bloom < 1) f.bloom = Math.min(1, f.bloom + 0.028);
   const { hx, hy } = dandeHeadPos(f);
   const sc = f.scale;
@@ -8638,8 +8916,8 @@ function drawDandeFlower(f) {
   dandeCtx.quadraticCurveTo(midX, midY, hx, hy + 8 * sc);
   dandeCtx.stroke();
 
-  // leaves ~⅓ up from base along the long stem (mid/near only)
-  if (f.depth > 0.28) {
+  // leaves ~⅓ up from base along the long stem (near only on lite)
+  if (f.depth > (lite ? 0.55 : 0.28)) {
     const leafT = 0.34;
     const leafY = stemBaseY - stemLen * leafT;
     const leafX =
@@ -8657,17 +8935,19 @@ function drawDandeFlower(f) {
       Math.PI * 2
     );
     dandeCtx.fill();
-    dandeCtx.beginPath();
-    dandeCtx.ellipse(
-      leafX - 11 * sc * leafSc,
-      leafY + 8 * sc,
-      10 * sc * leafSc,
-      4 * sc,
-      -0.45,
-      0,
-      Math.PI * 2
-    );
-    dandeCtx.fill();
+    if (!lite) {
+      dandeCtx.beginPath();
+      dandeCtx.ellipse(
+        leafX - 11 * sc * leafSc,
+        leafY + 8 * sc,
+        10 * sc * leafSc,
+        4 * sc,
+        -0.45,
+        0,
+        Math.PI * 2
+      );
+      dandeCtx.fill();
+    }
   }
 
   // head core
@@ -8703,14 +8983,17 @@ function drawDandeFlower(f) {
     dandeCtx.beginPath();
     dandeCtx.arc(x, y, s.size * f.bloom, 0, Math.PI * 2);
     dandeCtx.fill();
-    for (let k = 0; k < s.spokes; k++) {
-      const a = s.wob + (k * Math.PI * 2) / s.spokes;
-      const fl = 3.2 + s.size;
-      dandeCtx.strokeStyle = "rgba(232,224,208,.55)";
-      dandeCtx.beginPath();
-      dandeCtx.moveTo(x, y);
-      dandeCtx.lineTo(x + Math.cos(a) * fl, y + Math.sin(a) * fl);
-      dandeCtx.stroke();
+    // H5: skip spoke rays — biggest per-seed draw cost
+    if (!lite) {
+      for (let k = 0; k < s.spokes; k++) {
+        const a = s.wob + (k * Math.PI * 2) / s.spokes;
+        const fl = 3.2 + s.size;
+        dandeCtx.strokeStyle = "rgba(232,224,208,.55)";
+        dandeCtx.beginPath();
+        dandeCtx.moveTo(x, y);
+        dandeCtx.lineTo(x + Math.cos(a) * fl, y + Math.sin(a) * fl);
+        dandeCtx.stroke();
+      }
     }
     s.wob += 0.018 + Math.abs(dandeWindX) * 0.012 * f.depth + charge * 0.01;
   }
@@ -8719,7 +9002,8 @@ function drawDandeFlower(f) {
   // auto re-bloom per flower
   if (!f.seeds.length) {
     f.emptyT += 1;
-    if (f.emptyT > 90 && dandeFlying.length < 18) {
+    const flySoft = lite ? 10 : 18;
+    if (f.emptyT > 90 && dandeFlying.length < flySoft) {
       dandeBloomCount += 1;
       refillDandeFlower(f);
       updateDandeStat();
@@ -8731,18 +9015,22 @@ function drawDandeFlower(f) {
 function drawDandelion() {
   if (!dandeCtx || !dandeCanvas) return;
   const { width: w, height: h } = dandeCanvas;
+  const lite = isLiteAnim();
   dandeCtx.clearRect(0, 0, w, h);
   dandeSway += 0.018;
   if (dandeGatherCool > 0) dandeGatherCool -= 1;
   if (dandeBlowing) dandeBlowPower = Math.min(1.8, dandeBlowPower + 0.028);
   else dandeBlowPower = Math.max(0, dandeBlowPower - 0.06);
 
-  const sky = dandeCtx.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, "#1a2838");
-  sky.addColorStop(0.45, "#243448");
-  sky.addColorStop(0.78, "#2a3a2e");
-  sky.addColorStop(1, "#243628");
-  dandeCtx.fillStyle = sky;
+  if (!dandeSkyCache || dandeSkyCache.h !== h) {
+    const sky = dandeCtx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, "#1a2838");
+    sky.addColorStop(0.45, "#243448");
+    sky.addColorStop(0.78, "#2a3a2e");
+    sky.addColorStop(1, "#243628");
+    dandeSkyCache = { h, sky };
+  }
+  dandeCtx.fillStyle = dandeSkyCache.sky;
   dandeCtx.fillRect(0, 0, w, h);
 
   // soft ground bands for depth cue
@@ -8750,13 +9038,16 @@ function drawDandelion() {
   dandeCtx.beginPath();
   dandeCtx.ellipse(w * 0.5, h + 10, w * 0.62, 48, 0, 0, Math.PI * 2);
   dandeCtx.fill();
-  dandeCtx.fillStyle = "rgba(36,50,40,.28)";
-  dandeCtx.beginPath();
-  dandeCtx.ellipse(w * 0.35, h + 4, w * 0.4, 32, 0, 0, Math.PI * 2);
-  dandeCtx.fill();
+  if (!lite) {
+    dandeCtx.fillStyle = "rgba(36,50,40,.28)";
+    dandeCtx.beginPath();
+    dandeCtx.ellipse(w * 0.35, h + 4, w * 0.4, 32, 0, 0, Math.PI * 2);
+    dandeCtx.fill();
+  }
 
   dandeCtx.fillStyle = "rgba(242,239,230,.08)";
-  for (let i = 0; i < 14; i++) {
+  const mistN = lite ? 5 : 14;
+  for (let i = 0; i < mistN; i++) {
     const mx = ((dandeSway * 12 + i * 47) % (w + 40)) - 20;
     const my = h * 0.1 + ((i * 53 + dandeSway * 8) % (h * 0.55));
     dandeCtx.beginPath();
@@ -8764,9 +9055,8 @@ function drawDandelion() {
     dandeCtx.fill();
   }
 
-  // far → near
-  const sorted = dandeFlowers.slice().sort((a, b) => a.depth - b.depth);
-  for (const f of sorted) drawDandeFlower(f);
+  // far → near (kept sorted on add)
+  for (const f of dandeFlowers) drawDandeFlower(f);
 
   for (let i = dandePuffs.length - 1; i >= 0; i--) {
     const p = dandePuffs[i];
@@ -8821,7 +9111,9 @@ function drawDandelion() {
       dandeFlying.splice(i, 1);
     }
   }
-  const drawFly = dandeFlying.slice().sort((a, b) => (a.depth || 0) - (b.depth || 0));
+  const drawFly = lite
+    ? dandeFlying
+    : dandeFlying.slice().sort((a, b) => (a.depth || 0) - (b.depth || 0));
   for (const f of drawFly) {
     const a = Math.max(0, f.life) * (f.alphaMul || 1);
     const warm = f.hue || 0;
@@ -8838,14 +9130,16 @@ function drawDandelion() {
     dandeCtx.beginPath();
     dandeCtx.arc(f.x, f.y, f.size, 0, Math.PI * 2);
     dandeCtx.fill();
-    for (let k = 0; k < f.spokes; k++) {
-      const ang = f.rot + (k * Math.PI * 2) / f.spokes;
-      dandeCtx.strokeStyle = "rgba(242,239,230,.7)";
-      dandeCtx.lineWidth = 1;
-      dandeCtx.beginPath();
-      dandeCtx.moveTo(f.x, f.y);
-      dandeCtx.lineTo(f.x + Math.cos(ang) * f.len * 0.5, f.y + Math.sin(ang) * f.len * 0.5);
-      dandeCtx.stroke();
+    if (!lite) {
+      for (let k = 0; k < f.spokes; k++) {
+        const ang = f.rot + (k * Math.PI * 2) / f.spokes;
+        dandeCtx.strokeStyle = "rgba(242,239,230,.7)";
+        dandeCtx.lineWidth = 1;
+        dandeCtx.beginPath();
+        dandeCtx.moveTo(f.x, f.y);
+        dandeCtx.lineTo(f.x + Math.cos(ang) * f.len * 0.5, f.y + Math.sin(ang) * f.len * 0.5);
+        dandeCtx.stroke();
+      }
     }
     dandeCtx.globalAlpha = 1;
   }
@@ -8865,7 +9159,7 @@ function loopDande() {
 
 function startDandelion() {
   resizeDande();
-  if (!dandeFlowers.length) spawnDandeField(DANDE_DEFAULT);
+  if (!dandeFlowers.length) spawnDandeField();
   updateDandeStat();
   if (!dandeRaf) dandeRaf = requestAnimationFrame(loopDande);
 }
@@ -8916,14 +9210,14 @@ dandeCanvas?.addEventListener("dblclick", (e) => {
   gatherDandeSeeds();
 });
 document.getElementById("dandeAddMany")?.addEventListener("click", () => {
-  addManyDande(DANDE_ADD_MANY);
+  addManyDande();
 });
 document.getElementById("dandeBlowAll")?.addEventListener("click", () => {
   blowAllDande();
 });
 document.getElementById("dandeReset")?.addEventListener("click", () => {
   resizeDande();
-  if (dandeFlowers.length >= DANDE_MAX) {
+  if (dandeFlowers.length >= dandeMax()) {
     if (dandeHint) dandeHint.textContent = "已经够密了 · 先吹或加点别的";
     return;
   }
@@ -9057,8 +9351,9 @@ function spawnMosquito() {
   mosquitoes.push({
     x: fromLeft ? -20 : w + 20,
     y: 40 + Math.random() * (h - 80),
-    vx: (fromLeft ? 1 : -1) * (1.2 + Math.random() * 1.8),
-    vy: (Math.random() - 0.5) * 1.2,
+    // slower drift so they're easier to track / swat
+    vx: (fromLeft ? 1 : -1) * (0.55 + Math.random() * 0.85),
+    vy: (Math.random() - 0.5) * 0.55,
     phase: Math.random() * Math.PI * 2,
     size: 10 + Math.random() * 6,
     buzzed: false,
@@ -9350,10 +9645,10 @@ function drawSwat() {
   if (swatPreview > 0) swatPreview = Math.max(0, swatPreview - 0.035);
 
   for (const m of mosquitoes) {
-    m.phase += 0.25;
+    m.phase += 0.16;
     m.x += m.vx;
-    m.y += m.vy + Math.sin(m.phase) * 0.8;
-    m.vy += Math.sin(m.phase * 0.5) * 0.02;
+    m.y += m.vy + Math.sin(m.phase) * 0.45;
+    m.vy += Math.sin(m.phase * 0.5) * 0.012;
     if (!m.buzzed && Math.random() < 0.01) {
       m.buzzed = true;
       sfx(playBuzz, 0.9 + Math.random() * 0.2);
@@ -9436,10 +9731,11 @@ function loopSwat() {
     return;
   }
   swatSpawnAcc += 1;
-  if (swatSpawnAcc > 50 && mosquitoes.length < 8) {
+  const mosqMax = isLiteAnim() ? 5 : 8;
+  if (swatSpawnAcc > 60 && mosquitoes.length < mosqMax) {
     swatSpawnAcc = 0;
     spawnMosquito();
-    if (Math.random() < 0.35) spawnMosquito();
+    if (!isLiteAnim() && Math.random() < 0.35) spawnMosquito();
   }
   drawSwat();
   swatRaf = requestAnimationFrame(loopSwat);

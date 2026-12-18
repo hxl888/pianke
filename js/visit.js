@@ -1,8 +1,10 @@
-/** 访问统计（与经盘同一套 Vercount；localhost 关闭） */
+/** 访问统计（Vercount；与经盘隔离的独立计数桶；localhost 关闭） */
 const API = "https://events.vercount.one/api/v2/log";
-const UV_COOKIE_PREFIX = "vercount_uv_";
+/** 虚拟主机：同域子路径不会和经盘/其它站共用 site_pv · site_uv */
+const STATS_HOST = "pianke.hxl888.stats";
+const UV_COOKIE_PREFIX = "pk_vercount_uv_";
 const cacheKey = () =>
-  `jp_visit_count_${(typeof location !== "undefined" && location.host) || "unknown"}`;
+  `pk_visit_count_${(typeof location !== "undefined" && location.host) || "unknown"}`;
 
 function isVisitCountHost() {
   if (typeof location === "undefined") return false;
@@ -13,9 +15,26 @@ function isVisitCountHost() {
   return location.protocol === "http:" || location.protocol === "https:";
 }
 
+/** 站点根路径：/pianke/... → /...，便于 Pages 与 VPS 汇总 */
+function sitePath() {
+  const path = location.pathname || "/";
+  const stripped = path.replace(/^\/pianke(?=\/|$)/, "") || "/";
+  return stripped.startsWith("/") ? stripped : `/${stripped}`;
+}
+
+/** 上报用 URL（独立 host，不吃经盘同域计数） */
+function statsUrl() {
+  return `https://${STATS_HOST}${sitePath()}${location.search || ""}`;
+}
+
 function cookieName() {
   const host = (typeof location !== "undefined" && location.host) || "unknown-host";
   return `${UV_COOKIE_PREFIX}${host.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+}
+
+function cookiePath() {
+  const path = location.pathname || "/";
+  return path === "/pianke" || path.startsWith("/pianke/") ? "/pianke" : "/";
 }
 
 function hasUvCookie() {
@@ -26,7 +45,7 @@ function hasUvCookie() {
 
 function markUvCookie() {
   if (typeof document === "undefined") return;
-  document.cookie = `${cookieName()}=1; path=/; max-age=31536000; samesite=lax`;
+  document.cookie = `${cookieName()}=1; path=${cookiePath()}; max-age=31536000; samesite=lax`;
 }
 
 function parsePayload(raw) {
@@ -47,6 +66,9 @@ function parsePayload(raw) {
 function readCache() {
   try {
     localStorage.removeItem("visitorCountData");
+    localStorage.removeItem(
+      `jp_visit_count_${(typeof location !== "undefined" && location.host) || "unknown"}`
+    );
     const raw = localStorage.getItem(cacheKey());
     return raw ? parsePayload(JSON.parse(raw)) : null;
   } catch {
@@ -80,7 +102,7 @@ async function fetchCount() {
     const res = await fetch(API, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url: location.href, isNewUv }),
+      body: JSON.stringify({ url: statsUrl(), isNewUv }),
       signal: ctrl.signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

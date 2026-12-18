@@ -5,7 +5,10 @@
   "description": "发泄片刻 — 减压小站",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "build:plain": "node scripts/build.mjs --plain"
+    "build:plain": "node scripts/build.mjs --plain",
+    "deploy": "bash scripts/deploy-all.sh",
+    "deploy:pages": "bash scripts/deploy-pages.sh",
+    "deploy:vps": "bash scripts/deploy-frontend.sh"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",

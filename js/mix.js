@@ -711,11 +711,14 @@ tracksEl.addEventListener("click", (e) => {
 
 document.getElementById("soloExitBtn")?.addEventListener("click", clearSolo);
 
-tracksEl.addEventListener("input", (e) => {
-  if (e.target.type !== "range") return;
-  const row = e.target.closest(".track");
+/** H5: vertical pan scrolls the page; only commit volume after a clear horizontal drag (or a tap). */
+let rangeGesture = null;
+
+function applyRangeInput(input) {
+  const row = input.closest(".track");
+  if (!row) return;
   const id = row.dataset.id;
-  levels[id] = Number(e.target.value) / 100;
+  levels[id] = Number(input.value) / 100;
   on[id] = levels[id] > 0;
   const pct = row.querySelector(".track-pct");
   if (pct) pct.textContent = `${Math.round(levels[id] * 100)}%`;
@@ -727,6 +730,94 @@ tracksEl.addEventListener("input", (e) => {
   }
   syncEngines();
   markCustomDirty();
+}
+
+function restoreRangeGestureValue() {
+  if (!rangeGesture) return;
+  const { input, startValue } = rangeGesture;
+  input.value = String(startValue);
+  const row = input.closest(".track");
+  const pct = row?.querySelector(".track-pct");
+  if (pct) pct.textContent = `${startValue}%`;
+}
+
+function endRangeGesture(e) {
+  if (!rangeGesture || (e && e.pointerId !== rangeGesture.id)) return;
+  const g = rangeGesture;
+  if (g.mode === "scroll") {
+    restoreRangeGestureValue();
+  } else if (g.mode === "pending") {
+    // Tap on track/thumb — commit the native value jump
+    applyRangeInput(g.input);
+  }
+  g.input.classList.remove("is-sliding");
+  rangeGesture = null;
+}
+
+tracksEl.addEventListener(
+  "pointerdown",
+  (e) => {
+    const input = e.target.closest?.('input[type="range"]');
+    if (!input || input.disabled || !tracksEl.contains(input)) return;
+    if (e.button != null && e.button !== 0) return;
+    const row = input.closest(".track");
+    const id = row?.dataset.id;
+    rangeGesture = {
+      id: e.pointerId,
+      input,
+      // Prefer app state so a native jump on the same touch can't poison the baseline
+      startValue: id != null ? Math.round(levels[id] * 100) : Number(input.value),
+      x: e.clientX,
+      y: e.clientY,
+      mode: "pending", // pending | slide | scroll
+    };
+  },
+  true
+);
+tracksEl.addEventListener(
+  "pointermove",
+  (e) => {
+    if (!rangeGesture || e.pointerId !== rangeGesture.id || rangeGesture.mode !== "pending") return;
+    const dx = Math.abs(e.clientX - rangeGesture.x);
+    const dy = Math.abs(e.clientY - rangeGesture.y);
+    if (dx < 10 && dy < 10) return;
+    // Mostly vertical → treat as page scroll, revert any accidental jump
+    if (dy > dx * 1.15) {
+      rangeGesture.mode = "scroll";
+      restoreRangeGestureValue();
+      rangeGesture.input.blur?.();
+      return;
+    }
+    rangeGesture.mode = "slide";
+    rangeGesture.input.classList.add("is-sliding");
+    try {
+      rangeGesture.input.setPointerCapture?.(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    applyRangeInput(rangeGesture.input);
+  },
+  { passive: true }
+);
+
+tracksEl.addEventListener("pointerup", endRangeGesture);
+tracksEl.addEventListener("pointercancel", endRangeGesture);
+
+tracksEl.addEventListener("input", (e) => {
+  if (e.target.type !== "range") return;
+  if (rangeGesture && rangeGesture.input === e.target) {
+    if (rangeGesture.mode === "scroll") {
+      restoreRangeGestureValue();
+      return;
+    }
+    if (rangeGesture.mode === "pending") {
+      // Defer state until we know slide vs scroll; only mirror the label
+      const pct = e.target.closest(".track")?.querySelector(".track-pct");
+      if (pct) pct.textContent = `${e.target.value}%`;
+      return;
+    }
+  }
+  applyRangeInput(e.target);
 });
 
 savePresetBtn.addEventListener("click", saveCurrentPreset);

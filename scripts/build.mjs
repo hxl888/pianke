@@ -1,19 +1,24 @@
 #!/usr/bin/env node
 /**
  * 构建到 dist/：
- *   npm run build        — 压缩 + 混乱模式（混淆）
- *   npm run build:plain  — 仅压缩，不混淆
+ *   npm run build           — 压缩 + 混乱模式（默认 Pages 源站）
+ *   npm run build:plain     — 仅压缩，不混淆
+ *   SITE_ORIGIN=http://38.55.194.234/pianke npm run build  — VPS 包（改 SEO 绝对地址）
  */
 import * as esbuild from "esbuild";
 import JavaScriptObfuscator from "javascript-obfuscator";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "fs";
-import { dirname, join, relative } from "path";
+import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, "..");
 const outDir = join(root, "dist");
 const plain = process.argv.includes("--plain");
+
+/** 源文件里写死的默认站；构建时可被 SITE_ORIGIN 覆盖 */
+const DEFAULT_SITE = "https://hxl888.github.io/pianke";
+const SITE_ORIGIN = (process.env.SITE_ORIGIN || DEFAULT_SITE).replace(/\/$/, "");
 
 const ENTRIES = [
   { in: "js/visit.js", out: "js/visit.js" },
@@ -23,14 +28,8 @@ const ENTRIES = [
   { in: "js/mix.js", out: "js/mix.js" },
 ];
 
-const COPY_FILES = [
-  "favicon.svg",
-  "og-cover.svg",
-  "robots.txt",
-  "sitemap.xml",
-];
+const COPY_FILES = ["favicon.svg", "og-cover.svg", "robots.txt", "sitemap.xml"];
 
-/** 混乱模式（小文件）：控制流 + 死代码 + 字符串阵列 */
 const OBFUSCATE_HEAVY = {
   compact: true,
   controlFlowFlattening: true,
@@ -60,7 +59,6 @@ const OBFUSCATE_HEAVY = {
   target: "browser",
 };
 
-/** 大文件轻量混乱：标识符 + 字符串阵列，控制体积 */
 const OBFUSCATE_LIGHT = {
   compact: true,
   controlFlowFlattening: false,
@@ -83,7 +81,7 @@ const OBFUSCATE_LIGHT = {
   target: "browser",
 };
 
-const HEAVY_MAX_BYTES = 180 * 1024; // minify 后超过此体积用轻量混淆
+const HEAVY_MAX_BYTES = 180 * 1024;
 
 function ensureDir(p) {
   mkdirSync(p, { recursive: true });
@@ -93,12 +91,15 @@ function listHtml() {
   return readdirSync(root).filter((f) => f.endsWith(".html"));
 }
 
+function applySiteOrigin(text) {
+  return text.split(DEFAULT_SITE).join(SITE_ORIGIN);
+}
+
 function rewriteHtml(src) {
   let html = readFileSync(src, "utf8");
-  // 去掉缓存戳，指向 dist 内同路径资源
   html = html.replace(/(\.\/js\/[\w.-]+\.js)\?v=[^"']+/g, "$1");
   html = html.replace(/(\.\/css\/[\w.-]+\.css)\?v=[^"']+/g, "$1");
-  return html;
+  return applySiteOrigin(html);
 }
 
 async function bundleJs() {
@@ -154,7 +155,13 @@ function copyStatic() {
   for (const f of COPY_FILES) {
     const src = join(root, f);
     if (!existsSync(src)) continue;
-    cpSync(src, join(outDir, f));
+    let body = readFileSync(src, "utf8");
+    if (f.endsWith(".txt") || f.endsWith(".xml") || f.endsWith(".html")) {
+      body = applySiteOrigin(body);
+      writeFileSync(join(outDir, f), body, "utf8");
+    } else {
+      cpSync(src, join(outDir, f));
+    }
     console.log(`  copy ${f}`);
   }
   for (const f of listHtml()) {
@@ -164,7 +171,11 @@ function copyStatic() {
 }
 
 async function main() {
-  console.log(plain ? "build:plain → dist/" : "build (minify + 混乱模式) → dist/");
+  console.log(
+    plain
+      ? `build:plain → dist/ (${SITE_ORIGIN})`
+      : `build (minify + 混乱模式) → dist/ (${SITE_ORIGIN})`
+  );
   rmSync(outDir, { recursive: true, force: true });
   ensureDir(outDir);
   await bundleJs();

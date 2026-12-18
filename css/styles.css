@@ -1581,6 +1581,10 @@ body.hub-paused .float-orb {
   background: rgba(20, 28, 42, 0.35);
 }
 
+body.page-hands .tips-block {
+  margin-top: 1.75rem;
+}
+
 .mix-fold-summary {
   list-style: none;
 }
@@ -1755,6 +1759,12 @@ body.hub-paused .float-orb {
 .track input[type="range"] {
   width: 100%;
   accent-color: var(--accent);
+  /* H5: let vertical pans scroll the page instead of nudging volume */
+  touch-action: pan-y;
+}
+
+.track input[type="range"].is-sliding {
+  touch-action: none;
 }
 
 .track input[type="range"]:disabled {
@@ -2914,6 +2924,11 @@ body.page-hands main {
 
   body.page-mix .track input[type="range"] {
     width: 100%;
+    touch-action: pan-y;
+  }
+
+  body.page-mix .track input[type="range"].is-sliding {
+    touch-action: none;
   }
 
   body.page-mix #groupFilter {
@@ -3288,6 +3303,30 @@ body.page-hands main {
   body.page-hands .bubble-board {
     min-height: min(42dvh, 360px);
   }
+
+  /* 「怎么选」说明：H5 收紧字号与留白 */
+  body.page-hands .tips-block {
+    margin-top: 1.1rem !important;
+    margin-bottom: 0.55rem;
+    padding: 0.7rem 0.8rem;
+  }
+
+  body.page-hands .tips-block h2 {
+    margin: 0 0 0.4rem;
+    font-size: 0.82rem;
+    letter-spacing: 0.08em;
+  }
+
+  body.page-hands .tip-list {
+    margin: 0;
+    padding-left: 1rem;
+    font-size: 0.74rem;
+    line-height: 1.4;
+  }
+
+  body.page-hands .tip-list li {
+    margin-bottom: 0.28rem;
+  }
 }
 
 .vent-stage {
@@ -3297,6 +3336,46 @@ body.page-hands main {
 
 .vent-stage .scene-blurb {
   margin-top: 0.15rem;
+}
+
+/* Play surfaces: no mobile long-press text select / callout (keep inputs selectable) */
+body.page-hands .bubble-board,
+body.page-hands .play-canvas,
+body.page-hands .scribble-wrap,
+body.page-hands .sand-stage,
+body.page-hands .pond-stage,
+body.page-hands .glass-board,
+body.page-hands .balloon-sky,
+body.page-hands .squeeze-stage,
+body.page-hands .punch-arena,
+body.page-hands .fish-stage,
+body.page-hands .spinner-stage,
+body.page-hands .jelly-stage,
+body.page-hands .drum-pad,
+body.page-hands .scratch-wrap,
+body.page-hands .scratch-canvas,
+body.page-hands .scratch-prize,
+body.page-hands .plane-sky,
+body.page-hands .switch-wall-stage,
+body.page-hands .tile-board,
+body.page-hands .void-stage,
+body.page-hands .shake-stage,
+body.page-hands .dice-stage,
+body.page-hands .peel-stage,
+body.page-hands .ice-board,
+body.page-hands .domino-stage,
+body.page-hands .keys-stage,
+body.page-hands .keys-board,
+body.page-hands .shred-stage,
+body.page-hands .burn-stage,
+body.page-hands .stress-ball,
+body.page-hands .fidget,
+body.page-hands .jelly,
+body.page-hands .punch-orb,
+body.page-hands .wood-fish {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 /* PC: gallery on top (3 cols), play stage below — no left sidebar */
@@ -6300,6 +6379,10 @@ body.page-hands main {
   text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
   opacity: 0.42;
   transform: scale(0.96);
+  overflow: hidden;
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: 100%;
   transition: opacity 0.35s var(--ease), transform 0.45s var(--ease), color 0.35s var(--ease), filter 0.35s var(--ease);
 }
 
@@ -6358,6 +6441,7 @@ body.page-hands main {
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px var(--prize-soft, transparent);
   transform: translate(-50%, -50%) scale(0.92) rotate(-8deg);
+  overflow: hidden;
 }
 
 .scratch-form-stamp.is-shown {
@@ -6417,13 +6501,17 @@ body.page-hands main {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.08em;
-  font-size: clamp(1.05rem, 3.2vw, 1.35rem);
-  letter-spacing: 0.2em;
+  gap: 0;
+  /* Scale stacked chars to fit ticket height (--stack-n = character count) */
+  font-size: min(1.15rem, calc((100% - 1.5rem) / max(var(--stack-n, 8), 1) / 1.08));
+  letter-spacing: 0.12em;
+  line-height: 1;
+  padding: 0.75rem 1rem;
 }
 
 .scratch-form-stack .scratch-ch {
-  line-height: 1.15;
+  line-height: 1.08;
+  flex: 0 0 auto;
 }
 
 .scratch-form-scatter .scratch-ch {
@@ -9378,43 +9466,55 @@ body.page-mix::after {
   position: relative;
   margin-top: 0.75rem;
   min-height: 340px;
+  /* 圆角/边框/背景放 ::before：Safari 在带 border-radius 的容器上会打扁 preserve-3d */
+  border-radius: 0;
+  border: none;
+  background: transparent;
+  overflow: visible;
+  outline: none;
+  /* 不用 flex：Safari 会把 flex 子项的 3D 子树压成 2D，色子面散开 */
+  display: block;
+  text-align: center;
+  padding: 1.75rem 1rem 1.35rem;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  perspective: none;
+  -webkit-perspective: none;
+}
+
+.dice-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
   border-radius: 16px;
   border: 1px solid var(--line);
   background:
     radial-gradient(ellipse 55% 40% at 50% 18%, rgba(255, 240, 210, 0.06), transparent 55%),
     linear-gradient(175deg, #121820 0%, #0a1016 55%, #080c12 100%);
-  /* visible：overflow:hidden 会打扁子级 preserve-3d，色子看起来像散架 */
-  overflow: visible;
-  outline: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.85rem;
-  padding: 1.75rem 1rem 1.35rem;
-  cursor: pointer;
-  user-select: none;
-  touch-action: manipulation;
-  perspective: 900px;
-  perspective-origin: 50% 42%;
-  transform-style: preserve-3d;
+  pointer-events: none;
 }
 
-.dice-stage:focus-visible {
+.dice-stage:focus-visible::before {
   border-color: rgba(201, 166, 107, 0.55);
   box-shadow: 0 0 0 2px rgba(201, 166, 107, 0.2);
 }
 
-.dice-stage.is-charging {
+.dice-stage.is-charging::before {
   border-color: rgba(224, 122, 74, 0.45);
   box-shadow: inset 0 0 40px rgba(224, 122, 74, 0.12);
 }
 
 .dice-stage.is-charging .dice-felt {
-  filter: brightness(1.08);
+  /* 不用 filter：WebKit 里 filter 会拆 3D 上下文 */
+  opacity: 1;
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.35),
+    inset 0 0 20px rgba(255, 200, 120, 0.18);
 }
 
-.dice-stage.is-jackpot-flash {
+.dice-stage.is-jackpot-flash::before {
   animation: dice-jackpot-glow 0.65s var(--ease);
 }
 
@@ -9460,16 +9560,14 @@ body.page-mix::after {
 .dice-tray {
   position: relative;
   z-index: 2;
-  /* 不用 flex：flex 子项会破坏 preserve-3d，色子面会散开 */
   display: block;
   text-align: center;
   font-size: 0;
   min-height: 140px;
-  margin-bottom: 0.35rem;
+  margin: 0 auto 0.35rem;
   padding-bottom: 1.5rem;
-  transform-style: preserve-3d;
-  /* 略俯视 + 侧转：有立体感，底面不露，结果面仍好认 */
-  transform: rotateX(-18deg) rotateY(22deg);
+  /* 禁止 scaleY + flat：Safari 会把整颗色子压扁成散架的面 */
+  transform: none;
 }
 
 .dice-tray[data-count="2"] .die-slot:first-child {
@@ -9480,40 +9578,73 @@ body.page-mix::after {
   position: relative;
   display: inline-block;
   vertical-align: bottom;
-  width: var(--die-size, 84px);
-  height: var(--die-size, 84px);
-  --die-size: 84px;
-  --die-depth: 42px;
+  width: var(--die-size, 96px);
+  height: var(--die-size, 96px);
+  --die-size: 96px;
+  --die-depth: 48px;
   font-size: 1rem;
+  /* slot 本身不 preserve-3d：旁路的 shadow 带渐变时，Safari 不会拆掉 pivot 子树 */
+  perspective: none;
+  -webkit-perspective: none;
+}
+
+.die-pivot {
+  width: 100%;
+  height: 100%;
+  -webkit-transform-style: preserve-3d;
   transform-style: preserve-3d;
+  /* 相机角；与 JS DICE_PIVOT_CAM 保持一致 */
+  -webkit-transform: rotateX(-30deg) rotateY(40deg) translate3d(0, 0, 0);
+  transform: rotateX(-30deg) rotateY(40deg) translate3d(0, 0, 0);
+}
+
+/* Safari 2D 等轴测：不要 3D 相机；抛掷用 CSS 动画（比 WAAPI 稳） */
+.die-slot.is-flat .die-pivot {
+  -webkit-transform-style: flat;
+  transform-style: flat;
+  -webkit-transform: none;
+  transform: none;
+}
+
+.die-slot.is-flat.is-rattling .die-pivot {
+  animation: die-rattle-flat 0.07s linear infinite;
+}
+
+/* Safari canvas 色子的抛掷/翻滚由 JS RAF 驱动，不再用 CSS 纸片动画 */
+
+@keyframes die-rattle-flat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  25% {
+    transform: translate3d(3px, -2px, 0) rotate(-4deg);
+  }
+  50% {
+    transform: translate3d(-3px, 1px, 0) rotate(3deg);
+  }
+  75% {
+    transform: translate3d(2px, 2px, 0) rotate(-2deg);
+  }
 }
 
 .die-shadow {
   position: absolute;
   left: 50%;
-  bottom: -10px;
-  width: 64%;
-  height: 12px;
-  transform: translateX(-36%) scale(1);
+  bottom: -14px;
+  width: 72%;
+  height: 18px;
+  transform: translateX(-50%);
   border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0) 68%);
-  opacity: 0.45;
+  /* 不用 filter:blur —— Safari 里 filter 会破坏邻近 3D 层 */
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.18) 42%, rgba(0, 0, 0, 0) 72%);
+  opacity: 0.55;
   pointer-events: none;
   z-index: 0;
-  filter: blur(2px);
   transition: opacity 0.2s linear;
 }
 
-.die-toss {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-  transform-style: preserve-3d;
-  will-change: transform;
-}
-
-.die-slot.is-rattling .die-toss {
+.die-slot.is-rattling .die-pivot {
   animation: die-rattle 0.07s linear infinite;
 }
 
@@ -9524,83 +9655,90 @@ body.page-mix::after {
 @keyframes die-rattle {
   0%,
   100% {
-    transform: translate3d(0, 0, 0) rotateZ(0deg);
+    transform: rotateX(-30deg) rotateY(40deg) translate3d(0, 0, 0) rotateZ(0deg);
   }
   25% {
-    transform: translate3d(3px, -2px, 0) rotateZ(-4deg);
+    transform: rotateX(-30deg) rotateY(40deg) translate3d(3px, -2px, 0) rotateZ(-4deg);
   }
   50% {
-    transform: translate3d(-3px, 1px, 0) rotateZ(3deg);
+    transform: rotateX(-30deg) rotateY(40deg) translate3d(-3px, 1px, 0) rotateZ(3deg);
   }
   75% {
-    transform: translate3d(2px, 2px, 0) rotateZ(-2deg);
+    transform: rotateX(-30deg) rotateY(40deg) translate3d(2px, 2px, 0) rotateZ(-2deg);
   }
 }
 
 @keyframes die-shadow-rattle {
   0%,
   100% {
-    transform: translateX(-38%) scale(1);
+    transform: translateX(-50%) scale(1);
     opacity: 0.48;
   }
   50% {
-    transform: translateX(-36%) scale(0.9);
+    transform: translateX(-48%) scale(0.9);
     opacity: 0.32;
   }
 }
 
 .die {
-  --die-size: 84px;
+  --die-size: 96px;
   /* Explicit half-size; nested calc() in custom props breaks some WebKit 3D cubes */
-  --die-depth: 42px;
+  --die-depth: 48px;
   width: var(--die-size);
   height: var(--die-size);
   position: relative;
+  -webkit-transform-style: preserve-3d;
   transform-style: preserve-3d;
+  -webkit-transform: rotateX(0deg) rotateY(0deg);
   transform: rotateX(0deg) rotateY(0deg);
 }
 
-/* 实心内核：封住圆角接缝 */
-.die::before {
-  content: "";
-  position: absolute;
-  inset: 4%;
-  border-radius: 6px;
-  background: #c8b9a4;
-  transform: translateZ(0);
-  box-shadow: 0 0 0 1px rgba(40, 28, 18, 0.08);
-  pointer-events: none;
+/*
+ * 不要 .die::before 实心核：Safari 常把 Z=0 那层画在正中间，
+ * 看起来像「多出一块没点数的面」。接缝改用面略重叠封住。
+ */
+
+/* —— Safari / iOS：单面 SVG 色子，避开 CSS preserve-3d —— */
+.die--flat {
+  -webkit-transform-style: flat;
+  transform-style: flat;
+  -webkit-transform: none;
+  transform: none;
+  width: var(--die-size);
+  height: var(--die-size);
+  position: relative;
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.28));
 }
 
-.die.skin-amber::before {
-  background: #c9a66b;
+.die--flat .die-face {
+  display: none !important;
 }
-.die.skin-teal::before {
-  background: #6f9e9a;
-}
-.die.skin-rose::before {
-  background: #d4847a;
-}
-.die.skin-ink::before {
-  background: #2a3444;
+
+.die--flat .die-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
 }
 
 .die-face {
   position: absolute;
-  left: 0;
-  top: 0;
-  width: var(--die-size);
-  height: var(--die-size);
+  /* 略重叠封缝；深度仍按 --die-size/2，几何仍是正方体 */
+  left: -1px;
+  top: -1px;
+  width: calc(var(--die-size) + 2px);
+  height: calc(var(--die-size) + 2px);
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   grid-template-rows: repeat(3, 1fr);
   place-items: center;
-  padding: 14%;
-  /* 圆角过大时接缝会露馅，看起来像散架 */
-  border-radius: 4px;
-  backface-visibility: hidden;
+  padding: 16%;
+  box-sizing: border-box;
+  border-radius: 0;
   -webkit-backface-visibility: hidden;
-  /* 禁止 filter：会把面踢出 preserve-3d，Safari/Chrome 都会散架 */
+  backface-visibility: hidden;
+  /* 禁止 filter / will-change / 子级 preserve-3d：Safari 会拆面 */
   filter: none;
   background:
     linear-gradient(160deg, rgba(255, 255, 255, 0.32) 0%, transparent 40%),
@@ -9736,22 +9874,28 @@ body.page-mix::after {
 }
 
 .die-face.face-1 {
-  transform: rotateY(0deg) translateZ(var(--die-depth));
+  -webkit-transform: rotateY(0deg) translate3d(0, 0, var(--die-depth));
+  transform: rotateY(0deg) translate3d(0, 0, var(--die-depth));
 }
 .die-face.face-2 {
-  transform: rotateX(90deg) translateZ(var(--die-depth));
+  -webkit-transform: rotateX(90deg) translate3d(0, 0, var(--die-depth));
+  transform: rotateX(90deg) translate3d(0, 0, var(--die-depth));
 }
 .die-face.face-3 {
-  transform: rotateY(90deg) translateZ(var(--die-depth));
+  -webkit-transform: rotateY(90deg) translate3d(0, 0, var(--die-depth));
+  transform: rotateY(90deg) translate3d(0, 0, var(--die-depth));
 }
 .die-face.face-4 {
-  transform: rotateY(-90deg) translateZ(var(--die-depth));
+  -webkit-transform: rotateY(-90deg) translate3d(0, 0, var(--die-depth));
+  transform: rotateY(-90deg) translate3d(0, 0, var(--die-depth));
 }
 .die-face.face-5 {
-  transform: rotateX(-90deg) translateZ(var(--die-depth));
+  -webkit-transform: rotateX(-90deg) translate3d(0, 0, var(--die-depth));
+  transform: rotateX(-90deg) translate3d(0, 0, var(--die-depth));
 }
 .die-face.face-6 {
-  transform: rotateY(180deg) translateZ(var(--die-depth));
+  -webkit-transform: rotateY(180deg) translate3d(0, 0, var(--die-depth));
+  transform: rotateY(180deg) translate3d(0, 0, var(--die-depth));
 }
 
 .pip {
@@ -9775,7 +9919,8 @@ body.page-mix::after {
   text-align: center;
   max-width: 22rem;
   min-height: 3.6rem;
-  margin-top: 0.15rem;
+  /* stage 不用 flex（Safari 会压扁 3D），块级结果区要自己水平居中 */
+  margin: 0.15rem auto 0;
   padding: 0.35rem 0.75rem;
 }
 
@@ -9845,7 +9990,8 @@ body.page-mix::after {
   inset: 0;
   pointer-events: none;
   z-index: 4;
-  overflow: hidden;
+  /* visible：Safari 上 overflow:hidden 层盖住 3D 色子时可能乱裁切 */
+  overflow: visible;
 }
 
 .dice-spark {
@@ -9915,8 +10061,8 @@ body.page-mix::after {
 @media (max-width: 520px) {
   .die-slot,
   .die {
-    --die-size: 72px;
-    --die-depth: 36px;
+    --die-size: 84px;
+    --die-depth: 42px;
   }
 
   .dice-stage {
@@ -9937,7 +10083,7 @@ body.page-mix::after {
   .dice-stage.is-jackpot-flash,
   .dice-result.is-pop .dice-result-main,
   .dice-spark,
-  .die-slot.is-rattling .die-toss,
+  .die-slot.is-rattling .die-pivot,
   .die-slot.is-rattling .die-shadow {
     animation: none;
   }

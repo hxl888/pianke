@@ -1,4 +1,5 @@
 node_modules/
 dist/
+.tmp-qa/
 .DS_Store
 *.log
